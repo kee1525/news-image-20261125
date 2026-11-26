@@ -4,9 +4,11 @@
 A one-page newspaper front page summing up Wednesday 25 November 2026:
 lead story on the Strait of Hormuz, plus Shenzhou-24, Nvidia/Huawei,
 Ukraine, Spain and Cairo panels, an In Brief column and a stats strip.
-Every story was first reported on 25 Nov 2026 (see evidence-register.md).
+Every story was first reported on 25 Nov 2026 (see evidence-register.md
+in the working folder; the register is not part of this repository).
 
 Run: python3 build_entry.py  -> writes entry.png (1024x1024, < 1 MiB).
+The entrypoint main.ts then copies entry.png to /output/entry.png.
 """
 import math
 from PIL import Image, ImageDraw, ImageFont
@@ -15,6 +17,7 @@ W, H = 1024, 1024
 M = 24                      # outer margin
 CW = W - 2 * M              # content width
 
+# Palette: newsprint paper, ink, and one red accent.
 PAPER = (247, 244, 236)
 INK = (17, 17, 17)
 NAVY = (13, 27, 42)
@@ -56,7 +59,7 @@ def wrap(d, text, fnt, max_w):
 
 
 def para(d, x, y, text, fnt, max_w, leading, color=INK):
-    """Draw wrapped paragraph; returns y after the last line."""
+    """Draw a wrapped paragraph; returns y after the last line."""
     for line in wrap(d, text, fnt, max_w):
         d.text((x, y), line, font=fnt, fill=color)
         y += leading
@@ -72,11 +75,28 @@ def kicker(d, x, y, text, color=RED, size=15):
     return y + size + 6
 
 
+def paste_art(img, box, fn):
+    """Draw fn into a temp image of the box's size and paste it, so no art
+    can spill past the panel's border."""
+    x0, y0, x1, y1 = box
+    tmp = Image.new("RGB", (x1 - x0, y1 - y0))
+    fn(ImageDraw.Draw(tmp), (0, 0, x1 - x0, y1 - y0))
+    img.paste(tmp, (x0, y0))
+
+
+def panel_text(d, x, y, width, kick, head, body):
+    """Kicker + headline + body inside a panel; returns nothing."""
+    d.text((x, y), kick, font=SANS_B(12), fill=RED)
+    y += 18
+    y = para(d, x, y, head, SANS_B(19), width, 24)
+    para(d, x, y + 2, body, SANS(13), width, 17)
+
+
 # ---------------------------------------------------------------- icons
 def draw_tanker(d, box):
+    """Oil tanker at night in the strait: a naval mine and a blast."""
     x0, y0, x1, y1 = box
     d.rectangle(box, fill=SKY)
-    # stars
     for sx, sy, r in [(30, 18, 2), (90, 40, 1), (150, 14, 2), (210, 34, 1),
                       (260, 20, 2), (320, 44, 1), (60, 60, 1), (180, 55, 1)]:
         d.ellipse([x0 + sx - r, y0 + sy - r, x0 + sx + r, y0 + sy + r], fill=(255, 255, 255))
@@ -89,24 +109,24 @@ def draw_tanker(d, box):
     hx0, hx1 = x0 + 30, x1 - 90
     hy = y0 + (y1 - y0) * 0.62
     d.polygon([(hx0, hy), (hx1, hy), (hx1 - 18, hy + 34), (hx0 + 12, hy + 34)], fill=(31, 41, 55))
-    d.rectangle([hx0, hy - 6, hx1, hy], fill=(185, 28, 28))
+    d.rectangle([hx0, hy - 6, hx1, hy], fill=RED)
     # deck cargo
-    for i, c in enumerate([(242, 193, 78), (10, 69, 63), (200, 200, 200), (242, 193, 78)]):
+    for i, c in enumerate([AMBER, TEAL, (200, 200, 200), AMBER]):
         d.rectangle([hx0 + 14 + i * 34, hy - 30, hx0 + 44 + i * 34, hy - 6], fill=c,
-                    outline=(17, 17, 17))
+                    outline=INK)
     # bridge tower
     d.rectangle([hx1 - 66, hy - 52, hx1 - 34, hy - 6], fill=(240, 240, 240))
     for wy in (hy - 46, hy - 34, hy - 22):
         d.rectangle([hx1 - 60, wy, hx1 - 40, wy + 8], fill=NAVY)
     # funnel
-    d.rectangle([hx1 - 30, hy - 44, hx1 - 12, hy - 6], fill=(185, 28, 28))
+    d.rectangle([hx1 - 30, hy - 44, hx1 - 12, hy - 6], fill=RED)
     # naval mine (spiked circle) near the bow
     mx, my = x1 - 52, hy + 14
     for ang in range(0, 360, 45):
         a = math.radians(ang)
         d.line([(mx + 10 * math.cos(a), my + 10 * math.sin(a)),
-                (mx + 18 * math.cos(a), my + 18 * math.sin(a))], fill=(17, 17, 17), width=3)
-    d.ellipse([mx - 10, my - 10, mx + 10, my + 10], fill=(17, 17, 17))
+                (mx + 18 * math.cos(a), my + 18 * math.sin(a))], fill=INK, width=3)
+    d.ellipse([mx - 10, my - 10, mx + 10, my + 10], fill=INK)
     # explosion burst above the mine
     bx, by = mx - 6, hy - 44
     pts = []
@@ -121,63 +141,64 @@ def draw_tanker(d, box):
         r = 14 if i % 2 == 0 else 7
         pts2.append((bx + r * math.cos(a), by + r * math.sin(a)))
     d.polygon(pts2, fill=(250, 204, 21))
-    # smoke
-    for cx, cy, r in [(bx - 30, by - 18, 10), (bx - 44, by - 30, 13), (bx - 58, by - 44, 9)]:
+    # smoke, kept left of the burst so it never touches it
+    for cx, cy, r in [(bx - 52, by - 6, 10), (bx - 68, by - 20, 13), (bx - 84, by - 36, 9)]:
         d.ellipse([cx - r, cy - r, cx + r, cy + r], fill=(120, 120, 120))
 
 
 def draw_rocket(d, box):
+    """Shenzhou-24 climbing past the Earth, bigger than the first draft."""
     x0, y0, x1, y1 = box
     d.rectangle(box, fill=(16, 28, 58))
     for sx, sy, r in [(24, 14, 2), (80, 30, 1), (150, 12, 2), (220, 26, 1),
                       (280, 16, 2), (50, 48, 1), (190, 44, 1), (250, 56, 1)]:
         d.ellipse([x0 + sx - r, y0 + sy - r, x0 + sx + r, y0 + sy + r], fill=(255, 255, 255))
     cx = (x0 + x1) // 2
-    top = y0 + 12
+    top = y0 + 8
     # flame
-    d.polygon([(cx - 9, top + 74), (cx + 9, top + 74), (cx, top + 96)], fill=(249, 115, 22))
-    d.polygon([(cx - 5, top + 74), (cx + 5, top + 74), (cx, top + 88)], fill=(250, 204, 21))
+    d.polygon([(cx - 11, top + 70), (cx + 11, top + 70), (cx, top + 98)], fill=(249, 115, 22))
+    d.polygon([(cx - 6, top + 70), (cx + 6, top + 70), (cx, top + 90)], fill=(250, 204, 21))
     # body
-    d.rounded_rectangle([cx - 12, top + 22, cx + 12, top + 74], radius=6, fill=(240, 240, 240))
-    d.polygon([(cx - 12, top + 22), (cx + 12, top + 22), (cx, top + 2)], fill=(185, 28, 28))
-    d.polygon([(cx - 12, top + 60), (cx - 25, top + 80), (cx - 12, top + 74)], fill=(185, 28, 28))
-    d.polygon([(cx + 12, top + 60), (cx + 25, top + 80), (cx + 12, top + 74)], fill=(185, 28, 28))
-    d.ellipse([cx - 6, top + 34, cx + 6, top + 46], fill=(16, 28, 58))
+    d.rounded_rectangle([cx - 15, top + 22, cx + 15, top + 70], radius=7, fill=(240, 240, 240))
+    d.polygon([(cx - 15, top + 22), (cx + 15, top + 22), (cx, top + 2)], fill=RED)
+    d.polygon([(cx - 15, top + 56), (cx - 30, top + 78), (cx - 15, top + 70)], fill=RED)
+    d.polygon([(cx + 15, top + 56), (cx + 30, top + 78), (cx + 15, top + 70)], fill=RED)
+    d.ellipse([cx - 7, top + 34, cx + 7, top + 48], fill=(16, 28, 58))
     # Earth as a thin arc along the bottom edge
-    d.pieslice([x0 - 160, y1 - 12, x1 + 160, y1 + 150], 180, 360, fill=(37, 99, 235))
-    d.arc([x0 - 160, y1 - 12, x1 + 160, y1 + 150], 180, 360, fill=(147, 197, 253), width=2)
+    d.pieslice([x0 - 160, y1 - 8, x1 + 160, y1 + 150], 180, 360, fill=(37, 99, 235))
+    d.arc([x0 - 160, y1 - 8, x1 + 160, y1 + 150], 180, 360, fill=(147, 197, 253), width=2)
 
 
 def draw_chip(d, box):
+    """A gold chip on a dark board, with the sell-off arrow clear of it."""
     x0, y0, x1, y1 = box
     d.rectangle(box, fill=(26, 26, 46))
     cx, cy = (x0 + x1) // 2, (y0 + y1) // 2 - 8
     s = 52
-    # pins
     for i in range(5):
         px = cx - s // 2 + 8 + i * 18
-        d.line([(px, cy - s // 2 - 12), (px, cy - s // 2)], fill=(242, 193, 78), width=3)
-        d.line([(px, cy + s // 2), (px, cy + s // 2 + 12)], fill=(242, 193, 78), width=3)
+        d.line([(px, cy - s // 2 - 12), (px, cy - s // 2)], fill=AMBER, width=3)
+        d.line([(px, cy + s // 2), (px, cy + s // 2 + 12)], fill=AMBER, width=3)
         py = cy - s // 2 + 8 + i * 18
-        d.line([(cx - s // 2 - 12, py), (cx - s // 2, py)], fill=(242, 193, 78), width=3)
-        d.line([(cx + s // 2, py), (cx + s // 2 + 12, py)], fill=(242, 193, 78), width=3)
+        d.line([(cx - s // 2 - 12, py), (cx - s // 2, py)], fill=AMBER, width=3)
+        d.line([(cx + s // 2, py), (cx + s // 2 + 12, py)], fill=AMBER, width=3)
     d.rounded_rectangle([cx - s // 2, cy - s // 2, cx + s // 2, cy + s // 2], radius=8,
-                        fill=(242, 193, 78))
+                        fill=AMBER)
     d.rounded_rectangle([cx - s // 2 + 12, cy - s // 2 + 12, cx + s // 2 - 12, cy + s // 2 - 12],
                         radius=4, fill=(26, 26, 46))
-    # red down arrow
-    ax = x1 - 44
-    d.polygon([(ax, y1 - 52), (ax + 22, y1 - 52), (ax + 22, y1 - 34),
-               (ax + 34, y1 - 34), (ax + 11, y1 - 12), (ax - 12, y1 - 34),
-               (ax, y1 - 34)], fill=(185, 28, 28))
+    # red down arrow, tucked in the bottom-right corner away from the pins
+    ax, ay = x1 - 34, y1 - 30
+    d.polygon([(ax - 11, ay - 18), (ax + 11, ay - 18), (ax + 11, ay - 2),
+               (ax + 20, ay - 2), (ax, ay + 16), (ax - 20, ay - 2),
+               (ax - 11, ay - 2)], fill=RED)
 
 
 def draw_shield(d, box):
+    """Blue-and-yellow shield carrying the '30+' of the joint statement."""
     x0, y0, x1, y1 = box
     d.rectangle(box, fill=(240, 240, 240))
     cx, cy = (x0 + x1) // 2, (y0 + y1) // 2
     w, h = 92, 110
-    # shield: blue top, yellow bottom
     d.polygon([(cx - w // 2, cy - h // 2), (cx + w // 2, cy - h // 2),
                (cx + w // 2, cy + 6), (cx, cy + h // 2), (cx - w // 2, cy + 6)],
               fill=(37, 99, 235))
@@ -190,46 +211,32 @@ def draw_shield(d, box):
 
 
 def draw_ballot(d, box):
+    """Ballot paper dropping into a green box, ticked."""
     x0, y0, x1, y1 = box
     d.rectangle(box, fill=(240, 240, 240))
     cx, cy = (x0 + x1) // 2, (y0 + y1) // 2 + 6
-    # ballot paper going into the slot
     d.polygon([(cx - 26, cy - 74), (cx + 26, cy - 74), (cx + 26, cy - 30), (cx - 26, cy - 30)],
               fill=(255, 255, 255), outline=INK)
     d.line([(cx - 18, cy - 62), (cx + 18, cy - 62)], fill=INK, width=2)
     d.line([(cx - 18, cy - 50), (cx + 10, cy - 50)], fill=INK, width=2)
-    # box
-    d.rectangle([cx - 58, cy - 30, cx + 58, cy + 52], fill=(10, 69, 63))
-    d.rectangle([cx - 58, cy - 30, cx + 58, cy - 18], fill=(13, 27, 42))
-    # check mark
+    d.rectangle([cx - 58, cy - 30, cx + 58, cy + 52], fill=TEAL)
+    d.rectangle([cx - 58, cy - 30, cx + 58, cy - 18], fill=NAVY)
     d.line([(cx - 30, cy + 12), (cx - 12, cy + 30), (cx + 32, cy - 12)],
-           fill=(242, 193, 78), width=7, joint="curve")
+           fill=AMBER, width=7, joint="curve")
 
 
 def draw_flame(d, box):
+    """Three-layer flame over a dark tanker hull."""
     x0, y0, x1, y1 = box
     d.rectangle(box, fill=(26, 26, 26))
     cx, cy = (x0 + x1) // 2, (y0 + y1) // 2 + 10
-    # outer flame
     d.polygon([(cx, cy - 72), (cx + 30, cy - 10), (cx + 18, cy + 34), (cx - 18, cy + 34),
                (cx - 30, cy - 10)], fill=(220, 38, 38))
-    # mid flame
     d.polygon([(cx, cy - 44), (cx + 20, cy - 2), (cx + 12, cy + 30), (cx - 12, cy + 30),
                (cx - 20, cy - 2)], fill=(249, 115, 22))
-    # core
     d.polygon([(cx, cy - 18), (cx + 11, cy + 6), (cx + 7, cy + 28), (cx - 7, cy + 28),
                (cx - 11, cy + 6)], fill=(250, 204, 21))
-    # tanker hint at the bottom
     d.rectangle([x0 + 24, y1 - 26, x1 - 24, y1 - 14], fill=(90, 90, 90))
-
-
-def paste_art(img, box, fn):
-    """Draw fn into a temp image of the box's size and paste it, so no art
-    can spill past the panel's border."""
-    x0, y0, x1, y1 = box
-    tmp = Image.new("RGB", (x1 - x0, y1 - y0))
-    fn(ImageDraw.Draw(tmp), (0, 0, x1 - x0, y1 - y0))
-    img.paste(tmp, (x0, y0))
 
 
 # ---------------------------------------------------------------- page
@@ -242,6 +249,7 @@ def main():
     d.text((W // 2, 24), "THE WORLD IN ONE DAY", font=SERIF_B(52), fill=INK, anchor="ma")
     d.text((W // 2, 88), "WEDNESDAY, NOVEMBER 25, 2026",
            font=SANS_B(17), fill=RED, anchor="ma")
+    rule(d, M, 114, W - M, 2, RED)
     rule(d, M, 118, W - M, 2)
     rule(d, M, 122, W - M, 1)
 
@@ -289,11 +297,7 @@ def main():
         x = M + i * (pw + 14)
         d.rectangle([x, py, x + pw, py + ph], outline=LINE, width=1)
         paste_art(img, (x + 1, py + 1, x + pw - 1, py + 108), art_fn)
-        ty = py + 116
-        d.text((x + 10, ty), kick, font=SANS_B(12), fill=RED)
-        ty += 18
-        ty = para(d, x + 10, ty, head, SANS_B(19), pw - 20, 24)
-        para(d, x + 10, ty + 2, body, SANS(13), pw - 20, 17)
+        panel_text(d, x + 10, py + 116, pw - 20, kick, head, body)
     rule(d, M, py + ph + 12, W - M, 1, LINE)
 
     # ---- third row: two panels
