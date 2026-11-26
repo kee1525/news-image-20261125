@@ -165,8 +165,8 @@ def draw_rocket(d, box):
     d.polygon([(cx + 15, top + 56), (cx + 30, top + 78), (cx + 15, top + 70)], fill=RED)
     d.ellipse([cx - 7, top + 34, cx + 7, top + 48], fill=(16, 28, 58))
     # Earth as a thin arc along the bottom edge
-    d.pieslice([x0 - 160, y1 - 8, x1 + 160, y1 + 150], 180, 360, fill=(37, 99, 235))
-    d.arc([x0 - 160, y1 - 8, x1 + 160, y1 + 150], 180, 360, fill=(147, 197, 253), width=2)
+    d.pieslice([x0 - 160, y1 - 12, x1 + 160, y1 + 150], 180, 360, fill=(37, 99, 235))
+    d.arc([x0 - 160, y1 - 12, x1 + 160, y1 + 150], 180, 360, fill=(147, 197, 253), width=2)
 
 
 def draw_chip(d, box):
@@ -198,7 +198,7 @@ def draw_shield(d, box):
     x0, y0, x1, y1 = box
     d.rectangle(box, fill=(240, 240, 240))
     cx, cy = (x0 + x1) // 2, (y0 + y1) // 2
-    w, h = 92, 110
+    w, h = 84, 96
     d.polygon([(cx - w // 2, cy - h // 2), (cx + w // 2, cy - h // 2),
                (cx + w // 2, cy + 6), (cx, cy + h // 2), (cx - w // 2, cy + 6)],
               fill=(37, 99, 235))
